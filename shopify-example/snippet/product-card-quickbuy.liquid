@@ -1,0 +1,94 @@
+{% comment %}
+  Renders a product card's quick view feature.
+
+  Accepts:
+  - show_quick_view: {Boolean} Show Quick View feature
+
+  Usage:
+  {% render 'product-card', product_card_product: product %}
+{% endcomment %}
+
+{% assign mod_product = mod_product | default: false %}
+{% assign mod_product_variants = mod_product.metafields.merchandise.variants.value %}
+
+<product-card-quickbuy
+  class="product-card-quickbuy js-product-card-quickbuy"
+  {% if settings.klavyo_enable_bis and mod_product.metafields.merchandise.hide_klaviyo_bis != true %}
+    bis-enabled
+  {% endif %}
+  data-label-addtobag="{{- 'products.product_quickbuy.add_to_bag' | t -}}"
+  data-label-outofstock="{{- 'products.product_quickbuy.out_of_stock' | t -}}"
+  data-label-notifyme="{{- 'products.product.notify_me' | t -}}"
+  hh-cloak
+>
+  {% if show_quick_view == false or mod_product_variants == blank %}
+    {% render 'product-card-quickbuy-item-inline' mod_product: mod_product %}
+  {% else %}
+    <div class="product-card-quickbuy__actions-overlay">
+      <div class="product-card__compare-holder"></div>
+
+      <button type="button" class="product-card-quickbuy__btn-overlay js-product-card-quickbuy-button">
+        {% if settings.klavyo_enable_bis and is_soldout and mod_product.metafields.merchandise.hide_klaviyo_bis != true and show_notify_me_based_on_parent %}
+          {{- 'products.product.notify_me' | t -}}
+        {% else %}
+          {{- 'products.product_quickbuy.quickbuy' | t -}}
+        {% endif %}
+      </button>
+    </div>
+
+    <div class="product-card-quickbuy__container">
+      <div class="product-card-quickbuy__overlay js-product-card-quickbuy-overlay"></div>
+
+      <div class="product-card-quickbuy__panel">
+        <div class="product-card-quickbuy__close-wrapper">
+          <button
+            type="button"
+            class="button button--action-circle product-card-quickbuy__close-btn js-product-card-quickbuy-close"
+            aria-label="Close"
+          >
+            {% render 'icon' with 'icon-close' %}
+          </button>
+        </div>
+
+        <hh-broadcast on="productAdded" event="modal" class="h-full" data='{"id": "cart-notification"}'>
+          <hh-product-form class="h-full">
+            {%- form 'product',
+              mod_product,
+              class: 'product-card-quickbuy__form',
+              novalidate: 'novalidate',
+              data-type: 'add-to-cart-form'
+            -%}
+
+              <div class="product-card-quickbuy__content">
+                <div class="product-card-quickbuy__header">
+                  <div class="product-card-quickbuy__title">{{- 'products.product_quickbuy.choose_color' | t -}}</div>
+                </div>
+
+                <ul class="product-card-quickbuy__list">
+                  <li class="product-card-quickbuy__list-item {% unless mod_product.selected_or_first_available_variant.available %}product-card-quickbuy__list-item--sold-out{% endunless %}">
+                    {% render 'product-card-quickbuy-item' item: mod_product, is_checked: true %}
+                  </li>
+
+                  {% for item in mod_product_variants %}
+                    <li class="product-card-quickbuy__list-item {% unless item.selected_or_first_available_variant.available %}product-card-quickbuy__list-item--sold-out{% endunless %}">
+                      {% render 'product-card-quickbuy-item' item: item %}
+                    </li>
+                  {% endfor %}
+                </ul>
+              </div>
+
+              <div class="product-card-quickbuy__button-group">
+                <button type="submit" name="add" class="product-card-quickbuy__button-primary js-product-card-quickbuy-submit">
+                  {{- 'products.product_quickbuy.add_to_bag' | t -}}
+                </button>
+                <a href="{{ mod_product.url }}" class="button center product-card-quickbuy__button-secondary js-product-card-quickbuy-learn-more block">
+                  {{- 'products.product_quickbuy.learn_more' | t -}}
+                </a>
+              </div>
+            {%- endform -%}
+          </hh-product-form>
+        </hh-broadcast>
+      </div>
+    </div>
+  {% endif %}
+</product-card-quickbuy>

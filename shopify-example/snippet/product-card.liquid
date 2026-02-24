@@ -1,0 +1,157 @@
+{% comment %}
+  Renders a product card
+
+  Accepts:
+  - product_card_product: {Object} Product Liquid object
+  - paginate_data: {Object} Used in PLP for pagination
+  - use_media_carousel: {Boolean} Show the first 3 product images in carousel.
+  - show_quickbuy: {Boolean} Show Quickbuy feature
+  - show_quick_view: {Boolean} Show Quick View feature
+
+  Usage:
+  {% render 'product-card', product_card_product: product %}
+{% endcomment %}
+
+{%- liquid
+  # The show_notify_me_based_on_parent variable is used to determine if the product card button should show notify me text or quickbuy text when connected to multiple variants.
+  # If set to true and 'main product' is sold out with klaviyo BIS enabled, the button will show notify me text.
+  # If set to false, the button will show quickbuy text.
+  assign show_notify_me_based_on_parent = true
+
+  assign is_soldout = false
+  if product_card_product.selected_or_first_available_variant.inventory_quantity <= 0 and product_card_product.selected_or_first_available_variant.available == false
+    assign is_soldout = true
+  endif
+
+  assign non_global_iso_codes = settings.non_global_iso_codes | remove: ' ' | upcase | split: ','
+  assign is_global_iso = true
+  if non_global_iso_codes contains localization.country.iso_code
+    assign is_global_iso = false
+  endif
+-%}
+
+<product-card id='product-card-{{ product_card_product.id }}' class='product-card'>
+  <div class='product-card__media-wrapper'>
+    {% render 'product-badge', mod_product: product_card_product %}
+    {%- assign product_colors = product_card_product.metafields.merchandise.product_colors_list.value | join: '/' -%}
+
+    {% if use_media_carousel and product_card_product.images.size > 1 %}
+      {% render 'product-card-media-carousel',
+        product_card_product: product_card_product,
+        paginate_data: paginate_data
+      %}
+    {% else %}
+      <a
+        id='product-{{ product_card_product.id }}'
+        href='{{ product_card_product.url }}'
+        aria-label='{{ product_card_product.title | append: product_colors | escape }}'
+        {% if paginate_data != blank %}
+          data-page='{{ paginate_data.current_page }}'
+        {% endif %}
+        data-product-card-link
+      >
+        <div class='product-card__image-wrapper'>
+          {% if product_card_product.featured_media != blank %}
+            {%- liquid
+              assign extention = product_card_product.featured_media.src | slice: -3, 3 | downcase
+              assign img_class = 'product-card__image'
+              if extention != 'png'
+                assign img_class = img_class | append: ' product-card__image-jpg'
+              endif
+            -%}
+            {{
+              product_card_product.featured_media
+              | image_url: width: 400
+              | image_tag: widths: '768', width: 400, height: 500, class: img_class, loading: 'eager'
+            }}
+          {% endif %}
+        </div>
+      </a>
+    {% endif %}
+
+    {% if show_quickbuy %}
+      <div class='product-card__quickbuy-wrapper'>
+        {% render 'product-card-quickbuy',
+          mod_product: product_card_product,
+          is_soldout: is_soldout,
+          show_notify_me_based_on_parent: show_notify_me_based_on_parent,
+          show_quick_view: settings.enable_quick_view
+        %}
+      </div>
+    {% endif %}
+  </div>
+
+  <div class='product-card__details'>
+    {% assign product_tagline = product_card_product.metafields.merchandise.vip_customer_tagline
+      | default: product_card_product.metafields.promotion.promo_tagline
+    %}
+    {% assign product_tagline = product_tagline | default: product_card_product.metafields.merchandise.tagline %}
+
+    {% if product_tagline != blank %}
+      <div class='product-card__details-message'>
+        {% if product_card_product.metafields.merchandise.vip_customer_tagline != blank and is_global_iso == false %}
+          <span class='product-card__details-vip-promo-tagline js-product-card-vip-promo '>
+            {{- product_card_product.metafields.merchandise.vip_customer_tagline -}}
+          </span>
+        {% endif %}
+        {% if settings.show_sales and product_card_product.metafields.promotion.promo_tagline %}
+          <span class='product-card__details-promo-tagline'>
+            {{- product_card_product.metafields.promotion.promo_tagline -}}
+          </span>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    {% if product_card_product.metafields.merchandise.global_tagline != blank and is_global_iso == true %}
+      <div class='product-card__details-message'>
+        <span class='product-card__details-vip-promo-tagline'>
+          {{- product_card_product.metafields.merchandise.global_tagline -}}
+        </span>
+      </div>
+    {% endif %}
+
+    <a class='product-card__details-title' href='{{ product_card_product.url }}'>
+      {{- product_card_product.title -}}
+    </a>
+
+    <div class='product-card__details-specs'>
+      {% if product_card_product.metafields.specs.case_diameter != blank %}
+        <span>{{ product_card_product.metafields.specs.case_diameter }}</span>
+      {% endif %}
+
+      {% if product_card_product.metafields.merchandise.variants != blank %}
+        {% assign variants_count = product_card_product.metafields.merchandise.variants.value.count | plus: 1 %}
+        {% if variants_count != 1 %}
+          <span>{{ 'products.product.color_count' | t: count: variants_count }}</span>
+        {% endif %}
+      {% endif %}
+    </div>
+
+    <div class='product-card__details-price'>
+      {% render 'price', product: product_card_product, use_variant: true %}
+    </div>
+  </div>
+
+  {% if show_quickbuy %}
+    <div class='product-card__quickbuy-mobile-wrapper'>
+      {% if settings.enable_quick_view and product_card_product.metafields.merchandise.variants.value != blank %}
+        <div class="product-card-quickbuy__actions-overlay">
+          <button type='button' class='button button--secondary-inverted w1 js-product-card-quickbuy-button'>
+            {% if settings.klavyo_enable_bis
+              and is_soldout
+              and product_card_product.metafields.merchandise.hide_klaviyo_bis != true
+              and show_notify_me_based_on_parent
+            %}
+              {{- 'products.product.notify_me' | t -}}
+            {% else %}
+              {{- 'products.product_quickbuy.quickbuy' | t -}}
+            {% endif %}
+          </button>
+          <div class="product-card__compare-holder"></div>
+        </div>
+      {% else %}
+        {% render 'product-card-quickbuy-item-inline' mod_product: product_card_product. mod_context: 'mobile' %}
+      {% endif %}
+    </div>
+  {% endif %}
+</product-card>
